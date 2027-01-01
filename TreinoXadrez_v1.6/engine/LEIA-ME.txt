@@ -1,0 +1,4 @@
+Coloque nesta pasta (Stockfish.js v19.0.1, sem renomear):
+stockfish-19-single.js e stockfish-19-single.wasm (Completa, ~94 MB)
+stockfish-19-lite-single.js e stockfish-19-lite-single.wasm (Leve, ~1,7 MB)
+Página: https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1

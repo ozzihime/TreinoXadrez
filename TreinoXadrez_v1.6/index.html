@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Treino de Xadrez v1.6</title>
+<meta name="claude:search" content="Treinador de xadrez em fase de teste. Permite repetir uma linha do Sistema Londres contra respostas das pretas marcadas no tabuleiro, mover peças livremente e trocar cores e peças.">
+<style>
+:root{color-scheme:light;--bg:#eef1ee;--fg:#17261f;--card:#fff;--line:#c5cec8;--ac:#1f6b4f;--l:#ecd3a8;--d:#9a6b43}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14201a;--fg:#e8efe9;--card:#1e2d25;--line:#3a4d42;--ac:#5cc29a}}
+*{box-sizing:border-box;margin:0;touch-action:manipulation}
+:root{padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+body{background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:8px;display:grid;gap:8px}
+header,.row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+h1{font:700 21px Georgia,serif}
+button,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 12px}
+.row>button{flex:1}
+button[aria-pressed=true]{background:var(--ac);color:var(--bg);border-color:var(--ac)}
+#wrap{position:relative;aspect-ratio:1}
+#board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);height:100%}
+#board button{position:relative;border:0;border-radius:0;padding:0;min-height:0;min-width:0;background:var(--l);touch-action:manipulation}
+#board button.d{background:var(--d)}
+#board button.last{background-image:linear-gradient(#f5e12a99,#f5e12a99)}
+#board button.to::after{content:"";position:absolute;inset:36%;border-radius:50%;background:#2b7fffaa;z-index:2}
+#board button.th{box-shadow:inset 0 0 0 4px #d63b30}
+#board button.sel{box-shadow:inset 0 0 0 4px #2b7fff}
+#board button span{position:absolute;inset:4%;display:grid;place-items:center;z-index:1}
+span svg{width:100%;height:100%;stroke-width:1.8;stroke-linejoin:round}
+.w svg{fill:#fbf8ef;stroke:#14110e}.b svg{fill:#25211e;stroke:#e9e2d4}
+.moderna span{inset:8%;border-radius:50%;border:2px solid #14110e}
+.moderna .w{background:#fff}.moderna .b{background:#25211e;border-color:#fff}.moderna svg{width:82%;height:82%}
+.letras span{font:800 6.5vmin Georgia,serif}
+.letras .w{color:#fff;text-shadow:0 0 3px #000,0 0 3px #000}.letras .b{color:#000;text-shadow:0 0 2px #fff}
+#board small{position:absolute;left:2px;bottom:1px;font:10px system-ui;color:#111}
+#over{position:absolute;inset:0;pointer-events:none;z-index:2;width:100%}
+#msg{background:var(--card);border-left:4px solid var(--ac);border-radius:8px;padding:10px;min-height:88px}
+dialog{margin:auto;width:min(92vw,400px);background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:12px;padding:16px}
+dialog label{display:flex;justify-content:space-between;align-items:center;min-height:48px;gap:8px}
+input{width:22px;height:22px}
+</style></head><body>
+<main>
+<header><h1>Treino de Xadrez v1.6</h1><button id="gear" aria-label="Ajustes">⚙︎</button></header>
+<label class="row">Treino<select id="treino" style="flex:1"><option>Sistema Londres</option><option disabled>Abertura Italiana (em breve)</option><option disabled>Caro-Kann (em breve)</option><option disabled>Finais (em breve)</option></select></label>
+<label class="row">Linha<select id="linha" style="flex:1;min-width:0"></select></label>
+<div class="row"><button id="m0">Partida</button><button id="m1">Linhas</button></div>
+<div id="eng"></div>
+<div id="wrap"><div id="board"></div><svg id="over" viewBox="0 0 8 8"><path id="arrow" stroke="#127a43" stroke-width=".18" fill="none" opacity=".85"/></svg></div>
+<p id="msg" aria-live="polite"></p>
+<div class="row"><button id="undo">Desfazer</button><button id="redo">Retornar</button></div>
+<div class="row"><button id="hint">Dica</button><button id="new">Nova</button></div>
+</main>
+<dialog id="dlg">
+<label>Nível<select id="nivel"><option>Iniciante</option><option>Intermediário</option></select></label>
+<label>Motor<select id="motor"><option>Completa</option><option>Leve</option></select></label>
+<label>Pausa das pretas<select id="pausa"><option value="500">0,5 s</option><option value="1000">1 s</option><option value="2000">2 s</option></select></label>
+<label>Tabuleiro<select id="cor"><option>Madeira</option><option>Verde</option><option>Azul</option><option>Cinza</option></select></label>
+<label>Peças<select id="pecas"><option value="classica">Clássicas</option><option value="moderna">Modernas</option><option value="letras">Letras</option></select></label>
+<label>Seta<input type="checkbox" id="seta"></label>
+<label>Ameaças<input type="checkbox" id="ameacas"></label>
+<label>Sons<input type="checkbox" id="sons"></label>
+<h3>Meu progresso</h3><p id="stats" style="white-space:pre-line"></p>
+<textarea id="bk" rows="3" style="width:100%;font-size:16px" placeholder="Cópia de segurança"></textarea>
+<div class="row"><button id="exp">Exportar</button><button id="imp">Importar</button><button id="zera">Zerar</button></div>
+<p id="bkmsg"></p>
+<div class="row"><button id="ok">Fechar</button></div>
+</dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const COR={Madeira:['#ecd3a8','#9a6b43'],Verde:['#eeeed2','#6f8f52'],Azul:['#dee6ee','#5f82a6'],Cinza:['#dddddd','#888888']};
+const base='M10 36h25v5H10z';
+const P={p:'M22.5 8a6 6 0 1 1-.1 0zM17 20h11l-2 4c1 6 3 9 6 12H13c3-3 5-6 6-12z',
+r:'M11 8h5v4h4V8h5v4h4V8h5v10l-4 3 1 11 3 4H11l3-4 1-11-4-3z',
+n:'M13 36c0-9 8-11 9-16l-6 4-6-1-1-5 9-9 2-5 4 4c9 2 12 12 9 32z',
+b:'M22.5 4a3 3 0 1 1-.1 0zM22.5 10c8 6 10 12 5 18l4 8H14l4-8c-5-6-3-12 4.500-18z',
+q:'M7 12l8 9 1-14 6.500 13L29 7l1 14 8-9-5 24H12z',
+k:'M20 3h5v4h4v5h-4v5c13-7 18 7 8 14v5H12v-5C2 24 7 10 20 17v-5h-4V7h4z'};
+const L={k:'R',q:'D',r:'T',b:'B',n:'C',p:'P'};
+const LINES=['d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6 Bg3 O-O Bd3 b6 Ne5 Bb7 f4', 'd4 d5 Bf4 Nf6 e3 c5 c3 Qb6 Qb3 c4 Qc2 Bf5 Qc1 e6 Nf3 Nc6 Nbd2 Be7 Be2 O-O O-O', 'd4 d5 Bf4 Nf6 e3 e6 Nf3 Bd6 Bg3 O-O Bd3 c5 c3 Nc6 Nbd2 b6 Ne5 Bb7 O-O', 'd4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Nh5 Bg5 Be7 Bxe7 Qxe7 Bd3 Nf6 O-O O-O Ne5', 'd4 Nf6 Bf4 g6 e3 Bg7 Nf3 O-O Be2 d6 h3 c5 c3 b6 O-O Bb7 Nbd2', 'd4 d5 Bf4 Bf5 e3 e6 c4 c6 Nc3 Nf6 Qb3 Qb6 c5 Qxb3 axb3 Nbd7 b4 Be7 Nf3', 'd4 d5 Bf4 Nf6 e3 c5 c3 cxd4 exd4 Nc6 Nd2 Bf5 Ngf3 e6 Bb5 Bd6 Bxd6 Qxd6 O-O', 'd4 Nf6 Bf4 e6 e3 b6 Nf3 Bb7 Bd3 Be7 h3 O-O Nbd2 c5 c3 d6 O-O'].map(x=>x.split(' '));
+const ALERT=[['Bd6','o bispo preto desafia o seu bispo de f4.'],['Qb6','a dama ataca b2.'],['Bd6','o bispo preto desafia o seu bispo de f4.'],['Nh5','o cavalo caça o seu bispo de f4.'],['g6','as pretas vão pôr o bispo em g7; prepare um refúgio para o seu bispo.'],['Bf5','as pretas copiam o seu bispo; c4 passa a ser o plano.'],['cxd4','troca no centro; retome com o peão e.'],['b6','o bispo preto vai para a grande diagonal.']];
+const INFO={Ngf3:['falta desenvolver o cavalo do rei','Cgf3 controla e5 e prepara o roque.'],Nbd2:['falta desenvolver o cavalo da dama','Cbd2 apoia e4 sem tapar o peão c.'],Bg3:['o seu bispo foi desafiado','Bg3 evita a troca em condições ruins; se trocarem, a coluna h se abre.'],Bd3:['falta desenvolver o bispo do rei','Bd3 mira h7 e prepara o roque.'],Ne5:['é hora de ocupar a casa forte no centro','Ce5 é o plano clássico do meio-jogo.'],f4:['o cavalo em e5 pede apoio','f4 sustenta o cavalo e prepara o ataque.'],'O-O':['o rei ainda está no centro','O roque protege o rei e ativa a torre.'],Qc2:['a dama foi atacada','Dc2 mantém a proteção de b2.'],Qc1:['o bispo preto atacou a dama','Dc1 foge e continua cuidando de b2.'],h3:['o seu bispo precisa de um refúgio','h3 abre a casa h2 para o bispo.'],Nc3:['falta pressionar d5 com mais uma peça','Cc3 aumenta a pressão em d5.'],c5:['há como ganhar espaço atacando a dama','c5 ataca a dama e ganha espaço.'],axb3:['a dama precisa ser recapturada','axb3 retoma e abre a coluna a.'],b4:['os peões da ala da dama podem avançar','b4 apoia c5 e ganha espaço.'],Bg5:['o bispo está atacado','Bg5 salva o bispo e ataca a dama.'],Bxe7:['há uma troca favorável para resolver o bispo','Bxe7 troca o bispo atacado.'],exd4:['é preciso recapturar mantendo o bispo ativo','exd4 retoma e abre a coluna e.'],Bb5:['o bispo pode cravar uma peça','Bb5 crava o cavalo de c6.'],Bxd6:['há um bispo para trocar','Bxd6 troca os bispos.'],d4:['falta ocupar o centro','d4 ocupa o centro.'],Bf4:['o bispo das casas escuras precisa sair antes de e3','Bf4 sai antes de o peão e3 fechar o caminho.'],e3:['falta apoiar o centro e abrir o outro bispo','e3 apoia d4 e libera o bispo de f1.'],c3:['o centro precisa de reforço','c3 reforça d4 contra o peão c5.'],Nd2:['falta desenvolver o cavalo da dama sem tapar o peão c','Cd2 desenvolve e prepara Cf3 e e4.'],Qb3:['a dama preta mira o peão de b2','Db3 protege b2 e propõe a troca de damas.'],Nf3:['falta desenvolver o cavalo do rei','Cf3 controla e5 e prepara o roque.'],Be2:['falta desenvolver o bispo do rei para rocar','Be2 desenvolve e libera o roque.'],c4:['é hora de pressionar o centro das pretas','c4 ataca d5 e abre caminho para a dama.']};
+let cfg={nivel:'Iniciante',motor:'Completa',pausa:'1000',cor:'Madeira',pecas:'classica',seta:true,ameacas:true,sons:true,linha:'variada'};
+try{Object.assign(cfg,JSON.parse(localStorage.getItem('tlv12')||'{}'))}catch(e){}
+let li=0,mode=1,game,pos,line,hist,fut,sel,last,step,errs,busy,timer,clue,ac;
+const say=t=>$('msg').textContent=t,xy=i=>[i%8+.5,(i>>3)+.5];
+const sq=i=>'abcdefgh'[i%8]+(8-(i>>3)),ix=n=>(8-n[1])*8+'abcdefgh'.indexOf(n[0]);
+const san=m=>m.san.replace(/[+#]/g,'');
+const sync=()=>{pos=game.board().flat().map(p=>p?(p.color==='w'?p.type.toUpperCase():p.type):'.')};
+const expected=()=>game.moves({verbose:true}).find(m=>san(m)===line[step]);
+function audio(){if(!cfg.sons)return;try{if(navigator.audioSession)navigator.audioSession.type='playback';ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function beep(){if(!cfg.sons||!ac)return;const n=ac.sampleRate*.09|0,buf=ac.createBuffer(1,n,ac.sampleRate),d=buf.getChannelData(0);
+ for(let i=0;i<n;i++){const t=i/ac.sampleRate;d[i]=(Math.sin(2*Math.PI*190*t)*.8+(Math.random()*2-1)*Math.exp(-t*300))*Math.exp(-t*55)}
+ const src=ac.createBufferSource();src.buffer=buf;src.connect(ac.destination);src.start()}
+function draw(slide){
+ const [l,d]=COR[cfg.cor]||COR.Madeira,r=document.documentElement.style;r.setProperty('--l',l);r.setProperty('--d',d);
+ $('board').className=cfg.pecas;$('board').innerHTML='';
+ const am=ameacas();
+ const tg=sel==null?[]:game.moves({square:sq(sel),verbose:true}).map(m=>ix(m.to));
+ pos.forEach((p,i)=>{const b=document.createElement('button'),x=i%8,y=i>>3,k=p.toLowerCase();
+  if((x+y)%2)b.classList.add('d');if(tg.includes(i))b.classList.add('to');if(am.includes(i))b.classList.add('th');if(last&&last.includes(i))b.classList.add('last');if(i===sel||i===clue)b.classList.add('sel');
+  if(p!=='.'){const e=document.createElement('span');e.className=p===k?'b':'w';
+   if(cfg.pecas==='letras')e.textContent=L[k];else e.innerHTML=`<svg viewBox="0 0 45 45"><path d="${P[k]}"/><path d="${base}"/></svg>`;
+   b.append(e)}
+  if(x===0||y===7){const c=document.createElement('small');c.textContent=x===0&&y===7?'a1':x===0?8-y:'abcdefgh'[x];b.append(c)}
+  b.setAttribute('aria-label','abcdefgh'[x]+(8-y)+(p!=='.'?' '+L[k]+(p===k?' preta':' branca'):''));
+  b.onclick=()=>tap(i);$('board').append(b)});
+ if(slide){const [f,t]=slide,e=$('board').children[t].querySelector('span'),w=$('wrap').clientWidth/8;
+  if(e&&e.animate)e.animate([{transform:`translate(${(f%8-t%8)*w}px,${((f>>3)-(t>>3))*w}px)`},{transform:'none'}],{duration:400,easing:'ease-in-out'})}
+ let a='';
+ let m=null;
+ if(!busy){if(clue!=null&&clueTo!=null)m={from:sq(clue),to:sq(clueTo)};
+  else if(cfg.seta){if(vs()){const u=errs>1?best:!errs&&tip&&tip.fen===game.fen()?tip.best:null;if(u&&u.length>3)m=uci(u)}else if(errs!==1)m=expected()}}
+ if(m){const [x1,y1]=xy(ix(m.from)),[x2,y2]=xy(ix(m.to)),n=Math.atan2(y2-y1,x2-x1),h=s=>`M${x2} ${y2}L${x2-.35*Math.cos(n+s)} ${y2-.35*Math.sin(n+s)}`;
+  a=`M${x1} ${y1}L${x2} ${y2}`+h(.6)+h(-.6)}
+ $('arrow').setAttribute('d',a);
+ status();
+}
+const snap=()=>({fen:game.fen(),step,last});
+function done(m){last=[ix(m.from),ix(m.to)];sync();beep()}
+const state=()=>game.in_checkmate()?'Xeque-mate!':game.game_over()?'Empate.':game.in_check()?'Xeque!':'Vez das '+(game.turn()==='w'?'brancas.':'pretas.');
+let eng,boot,q,hear,ana,best=null,gen=0,estado='não carregado';
+const vs=()=>!mode||step>=line.length,sleep=t=>new Promise(r=>setTimeout(r,t)),ini=()=>cfg.nivel==='Iniciante';
+function status(){$('eng').textContent='Motor '+cfg.motor+': '+estado}
+function motor(){if(eng&&estado!=='falhou')return;if(eng)eng.terminate();estado='carregando…';
+ boot=new Promise((ok,no)=>{const t=setTimeout(no,180000),bad=()=>{clearTimeout(t);no()};
+  eng=new Worker('engine/stockfish-19-'+(cfg.motor==='Leve'?'lite-':'')+'single.js');eng.onerror=bad;
+  eng.onmessage=e=>{const l=''+e.data;if(l==='uciok')eng.postMessage('isready');else if(l==='readyok'){clearTimeout(t);estado='pronto';status();ok()}else if(hear)hear(l)};eng.postMessage('uci')});
+ boot.catch(()=>{estado='falhou';status()});q=boot;status()}
+function ask(fen,skill,go){motor();const w=eng;return q=q.then(()=>new Promise(res=>{let cp=0;
+ hear=l=>{const m=/score (cp|mate) (-?\d+)/.exec(l);if(m)cp=m[1]==='cp'?+m[2]:(+m[2]>0?10000:-10000);if(l.startsWith('bestmove'))res({best:l.split(' ')[1],cp})};
+ w.postMessage('setoption name Skill Level value '+skill);w.postMessage('position fen '+fen);w.postMessage(go)}))}
+const analisa=f=>ask(f,20,'go movetime 800');
+function prepare(){ana=analisa(game.fen());const f=game.fen(),g=gen;ana.then(a=>{if(g!==gen)return;tip={fen:f,best:a.best};draw()},()=>{})}
+function fail(){busy=false;say('O motor não carregou. Confira a pasta engine'+(cfg.motor==='Completa'?' ou escolha Leve no ⚙':'')+'.');draw()}
+const uci=u=>({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]||'q'});
+async function human(m,before){const g=gen;busy=true;done(m);draw();
+ if(game.game_over()){hist.push(before);fut=[];busy=false;say(state());return draw()}
+ say('Analisando…');
+ try{if(!ana)ana=analisa(before.fen);const a=await ana,b=await analisa(game.fen());if(g!==gen)return;
+  if(a.cp+b.cp>(ini()?200:120)){errs++;best=a.best;const r=game.move(uci(b.best));let why='Esse lance piora sua posição.';if(r){if(r.captured)why='Cuidado: sua peça em '+r.to+' pode ser capturada.';game.undo()}
+   say(why);await sleep(1500);if(g!==gen)return;game.load(before.fen);last=before.last;sync();busy=false;say(why+(errs>1&&cfg.seta?' Siga a seta.':' Tente de novo.'));return draw()}
+  hist.push(before);fut=[];errs=0;best=null;reply()}
+ catch(e){if(g!==gen)return;game.load(before.fen);last=before.last;sync();fail()}}
+async function reply(){const g=gen;busy=true;ana=null;
+ try{const r=await ask(game.fen(),ini()?2:10,ini()?'go depth 6':'go movetime 800');await sleep(+cfg.pausa);if(g!==gen)return;
+  done(game.move(uci(r.best)));busy=false;say(state());draw(last);if(!game.game_over())prepare()}
+ catch(e){if(g===gen)fail()}}
+let clueTo=null,tip=null;
+function ameacas(){if(!cfg.ameacas||busy||game.turn()!=='w')return[];
+ const p=game.fen().split(' ');p[1]='b';p[3]='-';const t=new Chess(p.join(' ')),V={p:1,n:3,b:3,r:5,q:9,k:99},out=[];
+ t.moves({verbose:true}).forEach(m=>{if(!m.captured)return;t.move(m);const def=t.moves({verbose:true}).some(r=>r.to===m.to);t.undo();if(!def||V[m.captured]>V[m.piece])out.push(ix(m.to))});
+ if(game.in_check())out.push(pos.indexOf('K'));return out}
+function tap(i){
+ audio();if(busy)return;
+ const p=game.get(sq(i)),mine=p&&p.color===game.turn();
+ if(sel==null){if(mine)sel=i;return draw()}
+ if(i===sel){sel=null;return draw()}
+ if(mine){sel=i;return draw()}
+ const f=sel,before=snap();sel=clue=null;
+ const m=game.move({from:sq(f),to:sq(i),promotion:'q'});
+ if(!m){say('Lance não permitido pelas regras.');return draw()}
+ if(vs())return human(m,before);
+ const info=INFO[line[step]];
+ if(san(m)!==line[step]){errs++;anota('e');busy=true;done(m);say('Fora da linha: '+info[0]+'.');draw();
+  timer=setTimeout(()=>{game.load(before.fen);last=before.last;sync();busy=false;say((errs>1&&cfg.seta?'Siga a seta: ':'Tente de novo: ')+info[0]+'.');draw()},1200);return}
+ hist.push(before);fut=[];done(m);errs=0;step++;
+ if(step>=line.length)anota('t');
+ say(info[1]+(step>=line.length?' Linha concluída: '+NOMES[li]+'. Toque em Nova.':''));
+ if(step<line.length){busy=true;draw();
+  timer=setTimeout(()=>{const r=game.move(line[step]);done(r);step++;busy=false;if(ALERT[li][0]===r.san)say($('msg').textContent+' ⚠️ Atenção, o esquema muda: '+ALERT[li][1]);draw(last)},+cfg.pausa)}
+ else{draw();reply()}}
+function reset(){clearTimeout(timer);gen++;if(eng)eng.postMessage('stop');ana=best=null;game=new Chess();li=cfg.linha==='variada'?sorteia():+cfg.linha;line=cfg.nivel==='Iniciante'?LINES[li].slice(0,9):LINES[li];sync();hist=[];fut=[];sel=last=clue=null;step=errs=0;busy=false;
+ [0,1].forEach(k=>$('m'+k).setAttribute('aria-pressed',k===mode));
+ say(mode?'Você joga de brancas. Toque na peça e depois na casa.':'Você joga de brancas contra o Stockfish.');draw();if(!mode)prepare()}
+function back(from,to,none){if(busy)return;if(!from.length)return say(none);to.push(snap());const h=from.pop();game.load(h.fen);({step,last}=h);sync();sel=clue=null;errs=0;ana=best=null;draw();if(vs()&&game.turn()==='w')prepare()}
+$('undo').onclick=()=>back(hist,fut,'Não há lance para desfazer.');
+$('redo').onclick=()=>back(fut,hist,'Não há lance para retornar.');
+$('hint').onclick=async()=>{if(busy)return;const g=gen,f=game.fen();let m;
+ try{if(vs()){if(!ana)prepare();m=uci((await ana).best)}else m=expected()}catch(e){return fail()}
+ if(g!==gen||f!==game.fen()||!m)return;const o=ix(m.from);
+ if(clue===o){clueTo=ix(m.to);say('Jogada indicada: '+m.from+' → '+m.to+'.')}else{clue=o;clueTo=null;say('Dica: mova a peça em azul. Toque de novo em Dica para ver a jogada.')}draw()};
+$('new').onclick=()=>{audio();reset()};
+[0,1].forEach(n=>$('m'+n).onclick=()=>{mode=n;reset()});
+const NOMES=['1: ...c5 e ...Bd6','2: ...Db6','3: ...Bd6 cedo','4: ...Ch5','5: ...g6 e ...d6','6: ...Bf5','7: ...cxd4','8: ...e6 e ...b6'];
+let prog={};try{prog=JSON.parse(localStorage.getItem('tlprog')||'{}')}catch(e){}
+const grava=()=>{try{localStorage.setItem('tlprog',JSON.stringify(prog))}catch(e){}};
+const dado=i=>prog[i]||{t:0,e:0};
+function anota(k){const d={...dado(li)};d[k]++;prog[li]=d;grava()}
+function sorteia(){const w=NOMES.map((_,i)=>1+3*dado(i).e/(dado(i).t+1));let r=Math.random()*w.reduce((a,b)=>a+b);return w.findIndex(x=>(r-=x)<0)}
+function stats(){$('stats').textContent=NOMES.map((n,i)=>n+': '+dado(i).t+' concluídas, '+dado(i).e+' erros').join('\n')}
+if(cfg.linha==='fixa')cfg.linha='0';
+[['variada','Sorteada (repete mais onde erra)'],...NOMES.map((n,i)=>[i,n])].forEach(([v,n])=>$('linha').add(new Option(n,v)));
+$('exp').onclick=()=>{$('bk').value=JSON.stringify(prog);$('bk').select();const ok=()=>$('bkmsg').textContent='Texto copiado. Cole em Notas para guardar.',no=()=>$('bkmsg').textContent='Copie o texto da caixa.';navigator.clipboard?navigator.clipboard.writeText($('bk').value).then(ok,no):no()};
+$('imp').onclick=()=>{try{const o=JSON.parse($('bk').value),r={};NOMES.forEach((_,i)=>{const d=o[i];if(d)r[i]={t:+d.t||0,e:+d.e||0}});if(!Object.keys(r).length)throw 0;prog=r;grava();stats();$('bkmsg').textContent='Progresso importado.'}catch(e){$('bkmsg').textContent='Cole na caixa um texto exportado.'}};
+let z=false;$('zera').onclick=()=>{if(!z){z=true;$('bkmsg').textContent='Toque em Zerar de novo para apagar.';return}z=false;prog={};grava();stats();$('bkmsg').textContent='Progresso zerado.'};
+for(const k in cfg){const e=$(k);if(!e)continue;const c=e.type==='checkbox';c?e.checked=cfg[k]:e.value=cfg[k];e.onchange=()=>{cfg[k]=c?e.checked:e.value;try{localStorage.setItem('tlv12',JSON.stringify(cfg))}catch(x){}if(k==='motor'&&eng){eng.terminate();eng=null;estado='não carregado';reset()}else if(k==='linha'||k==='nivel')reset();else draw()}}
+$('gear').onclick=()=>{z=false;$('bkmsg').textContent='';stats();$('dlg').showModal()};$('ok').onclick=()=>$('dlg').close();
+reset();
+</script></body></html>
